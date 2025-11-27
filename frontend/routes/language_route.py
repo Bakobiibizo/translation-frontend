@@ -7,11 +7,11 @@ router = APIRouter()
 
 
 TASK_STRINGS = [
-    "speech2text"
-    "speech2speech"
-    "auto_speech_recognition"
-    "text2speech"
-    "text2text"
+    "speech2text",
+    "speech2speech",
+    "auto_speech_recognition",
+    "text2speech",
+    "text2text",
 ]
 
 TARGET_LANGUAGES = [
@@ -122,10 +122,16 @@ TARGET_LANGUAGES = [
     "Zulu",
 ]
 
+OPTION_CLASSES = (
+    "block bg-cyan-200 hover:bg-cyan-400 dark:hover:bg-cyan-700 "
+    "dark:bg-cyan-600 px-4 py-2 rounded-t whitespace-no-wrap"
+)
+
+
 @router.get("/languages")
 async def get_languages(request: Request):
-    lines = []
-    for option in TARGET_LANGUAGES:
-        lines.append(f'<option class="block bg-cyan-200 hover:bg-cyan-400 dark:hover:bg-cyan-700 dark:bg-cyan-600 px-4 py-2 rounded-t whitespace-no-wrap" value=\"{option}\">{option}</option>')
-        
+    lines = [
+        f'<option class="{OPTION_CLASSES}" value="{option}">{option}</option>'
+        for option in TARGET_LANGUAGES
+    ]
     return {"target_languages": "\n".join(lines)}

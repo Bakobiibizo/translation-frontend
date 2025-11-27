@@ -1,34 +1,64 @@
-# tests/components/test_audio_chat.py
+import os
 
-from fastapi.testclient import TestClient
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+os.environ["TRANSLATION_SERVICE_URL"] = "http://test-service.example.com"
+
 from frontend.main import app
 
-client = TestClient(app)
 
-def test_audio_chat_page():
-    response = client.get("/audio-chat")
-    assert response.status_code == 200
-    assert "Audio Chat Application" in response.text
-    assert "Audio Player" in response.text
-    assert "Microphone Input" in response.text
-    assert "File Upload" in response.text
-    assert "Chat History" in response.text
+@pytest.fixture
+async def client():
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as ac:
+        yield ac
 
-def test_upload_audio():
-    with open("tests/test_files/test_audio.mp3", "rb") as f:
-        response = client.post("/upload-audio", files={"file": ("test_audio.mp3", f, "audio/mpeg")})
-    assert response.status_code == 200
-    assert "Successfully uploaded test_audio.mp3" in response.json()["message"]
 
-def test_send_audio():
-    with open("tests/test_files/test_audio.wav", "rb") as f:
-        audio_data = f.read()
-    response = client.post("/send-audio", files={"audio_data": ("audio.wav", audio_data, "audio/wav")})
+@pytest.mark.asyncio
+async def test_index_page(client: AsyncClient):
+    """Test that the main page loads successfully."""
+    response = await client.get("/")
     assert response.status_code == 200
-    assert "Audio received and processed" in response.json()["message"]
+    assert "Transcription Subtensor" in response.text
 
-def test_chat_history():
-    response = client.get("/chat-history")
+
+@pytest.mark.asyncio
+async def test_languages_endpoint(client: AsyncClient):
+    """Test that the languages endpoint returns language options."""
+    response = await client.get("/languages")
     assert response.status_code == 200
-    assert "You" in response.text
-    assert "AI" in response.text
+    data = response.json()
+    assert "target_languages" in data
+    assert "English" in data["target_languages"]
+    assert "Spanish" in data["target_languages"]
+
+
+@pytest.mark.asyncio
+async def test_input_mode_options_text(client: AsyncClient):
+    """Test that input mode options endpoint returns text input."""
+    response = await client.get("/inputModeOptions?inputModeOptions=text")
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_input_mode_options_audio(client: AsyncClient):
+    """Test that input mode options endpoint returns audio input."""
+    response = await client.get("/inputModeOptions?inputModeOptions=audio")
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_output_mode_options_text(client: AsyncClient):
+    """Test that output mode options endpoint returns text output."""
+    response = await client.get("/outputModeOptions?outputModeOptions=text")
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_output_mode_options_audio(client: AsyncClient):
+    """Test that output mode options endpoint returns audio output."""
+    response = await client.get("/outputModeOptions?outputModeOptions=audio")
+    assert response.status_code == 200

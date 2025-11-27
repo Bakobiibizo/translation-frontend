@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Request, Form, HTTPException, File, UploadFile
+import requests
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
+from fastapi.templating import Jinja2Templates
+from loguru import logger
+
+from ..config import get_translation_service_url
 from .process_audio import process_audio_request, process_audio_response
 from .process_text import process_text_request, process_text_response
-from fastapi.templating import Jinja2Templates
-from typing import Optional
-from loguru import logger
-import requests
 
 templates = Jinja2Templates(directory="templates")
 
@@ -14,15 +15,18 @@ router = APIRouter()
 @router.post("/translate")
 async def get_translate(
     request: Request,
-    textInputArea: Optional[str] = Form(default=None),
-    audioData: UploadFile = File(default=None),
+    textInputArea: str | None = Form(default=None),
+    audioData: UploadFile | None = None,
     inputModeOptions: str = Form(default=None),
     outputModeOptions: str = Form(...),
     sourceLanguageOptions: str = Form(...),
     targetLanguageOptions: str = Form(...),
 ):
-    print(
-        f"Received form data: textInputArea={textInputArea}, inputModeOptions={inputModeOptions}, outputModeOptions={outputModeOptions}, sourceLanguageOptions={sourceLanguageOptions}, targetLanguageOptions={targetLanguageOptions}"
+    logger.debug(
+        f"Received form data: textInputArea={textInputArea}, "
+        f"inputModeOptions={inputModeOptions}, outputModeOptions={outputModeOptions}, "
+        f"sourceLanguageOptions={sourceLanguageOptions}, "
+        f"targetLanguageOptions={targetLanguageOptions}"
     )
     task_string = ""
 
@@ -43,7 +47,6 @@ async def get_translate(
             task_string = "text2speech"
 
     logger.debug(f"task_string: {task_string}")
-    audio_data = None
     data_request = None
     if task_string.startswith("speech"):
         if audioData:
@@ -55,8 +58,7 @@ async def get_translate(
             textInputArea, task_string, targetLanguageOptions, sourceLanguageOptions
         )
 
-    # logger.debug(f"Data Request: {data_request}")
-    url = "https://miner-cellium.ngrok.app/modules/translation/process"
+    url = f"{get_translation_service_url()}/modules/translation/process"
     translation_request = data_request
 
     try:

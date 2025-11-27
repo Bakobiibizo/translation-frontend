@@ -1,39 +1,31 @@
-FROM python:3.12.4-slim-bookworm
+FROM python:3.13-slim-bookworm
 
-ARG dev
+ENV PYTHONFAULTHANDLER=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONHASHSEED=random \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
 
-ENV dev=${dev} \
-  PYTHONFAULTHANDLER=1 \
-  PYTHONUNBUFFERED=1 \
-  PYTHONHASHSEED=random \
-  PIP_NO_CACHE_DIR=off \
-  PIP_DISABLE_PIP_VERSION_CHECK=on \
-  PIP_DEFAULT_TIMEOUT=100 \
-  # Poetry's configuration:
-  POETRY_NO_INTERACTION=1 \
-  POETRY_VIRTUALENVS_CREATE=false \
-  POETRY_CACHE_DIR='/var/cache/pypoetry' \
-  POETRY_HOME='/usr/local' \
-  POETRY_VERSION=1.8.3
-  # ^^^
-  # Make sure to update it!
+# System deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
-# System deps:
-RUN apt-get update && apt-get install -y curl ffmpeg
-RUN curl -sSL https://install.python-poetry.org | python3 -
-ENV PATH=~/.local/share/pypoetry/venv/bin/poetry:$PATH
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
-# Copy only requirements to cache them in docker layer
 WORKDIR /app
-COPY poetry.lock pyproject.toml /app/
 
-RUN echo $(ls -lash)
-RUN echo $(ls -lash /app)
+# Copy dependency files first for caching
+COPY pyproject.toml uv.lock ./
 
-# Project initialization:
-RUN poetry install --no-interaction --no-ansi
+# Install dependencies
+RUN uv sync --frozen --no-dev
 
-# Creating folders, and files for a project:
-COPY . /app
+# Copy application code
+COPY . .
 
-CMD ["poetry", "run", "uvicorn", "frontend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+EXPOSE 8000
+
+CMD ["uv", "run", "uvicorn", "frontend.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,19 +1,48 @@
-[tool.poetry]
-name = "frontend"
+[project]
+name = "translation-frontend"
 version = "0.1.0"
-description = ""
-authors = ["Richard <bakobiibizo@gmail.com>"]
+description = "FastAPI + HTMX translation frontend"
+authors = [{ name = "Richard", email = "bakobiibizo@gmail.com" }]
 readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi[standard]>=0.115.0",
+    "requests>=2.32.3",
+    "numpy>=2.0.0",
+    "loguru>=0.7.2",
+    "pydub>=0.25.1",
+    "audioop-lts>=0.2.1",
+]
 
-[tool.poetry.dependencies]
-python = "^3.10"
-fastapi = "^0.111.0"
-requests = "^2.32.3"
-numpy = "^2.0.0"
-loguru = "^0.7.2"
-pydub = "^0.25.1"
-
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "types-requests>=2.32.0",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["frontend"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

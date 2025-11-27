@@ -1,13 +1,11 @@
+import base64
 import io
-import base64
-from loguru import logger
-from requests import Request
+
+from fastapi import Response, UploadFile
 from fastapi.templating import Jinja2Templates
-from fastapi import Response, UploadFile, File, HTTPException
-from pathlib import Path
-from pydub.utils import mediainfo
+from loguru import logger
 from pydub import AudioSegment
-import base64
+from requests import Request
 
 
 async def process_audio_request(

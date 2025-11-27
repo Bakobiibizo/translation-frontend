@@ -1,9 +1,30 @@
+# Environment
 .env
-.venv
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Media files
 *.mp3
 *.wav
 *.mp4
 *.mkv
-*.txt
-*.json
-*__pycache__
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS
+.DS_Store

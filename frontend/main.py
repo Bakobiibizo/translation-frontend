@@ -1,11 +1,7 @@
-# component_library/main.py
-import os
-import shutil
-from loguru import logger
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi.middleware.cors import CORSMiddleware
 
 from .routes.language_route import router as language_router
 from .routes.mode_options import router as mode_options
@@ -31,7 +27,6 @@ app.include_router(translation_router)
 
 templates = Jinja2Templates(directory="templates")
 
-app.mount("/static", StaticFiles(directory="./static"), name="static")
 
 @app.get("/")
 def index():
