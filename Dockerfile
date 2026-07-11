@@ -1,39 +1,12 @@
-FROM python:3.12.4-slim-bookworm
-
-ARG dev
-
-ENV dev=${dev} \
-  PYTHONFAULTHANDLER=1 \
-  PYTHONUNBUFFERED=1 \
-  PYTHONHASHSEED=random \
-  PIP_NO_CACHE_DIR=off \
-  PIP_DISABLE_PIP_VERSION_CHECK=on \
-  PIP_DEFAULT_TIMEOUT=100 \
-  # Poetry's configuration:
-  POETRY_NO_INTERACTION=1 \
-  POETRY_VIRTUALENVS_CREATE=false \
-  POETRY_CACHE_DIR='/var/cache/pypoetry' \
-  POETRY_HOME='/usr/local' \
-  POETRY_VERSION=1.8.3
-  # ^^^
-  # Make sure to update it!
-
-# System deps:
-RUN apt-get update && apt-get install -y curl ffmpeg
-RUN curl -sSL https://install.python-poetry.org | python3 -
-ENV PATH=~/.local/share/pypoetry/venv/bin/poetry:$PATH
-
-# Copy only requirements to cache them in docker layer
+FROM python:3.12-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN useradd --create-home --uid 10001 app
 WORKDIR /app
-COPY poetry.lock pyproject.toml /app/
-
-RUN echo $(ls -lash)
-RUN echo $(ls -lash /app)
-
-# Project initialization:
-RUN poetry install --no-interaction --no-ansi
-
-# Creating folders, and files for a project:
-COPY . /app
-
-CMD ["poetry", "run", "uvicorn", "frontend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+COPY pyproject.toml poetry.lock ./
+RUN pip install --no-cache-dir poetry==1.8.3 && poetry config virtualenvs.create false && poetry install --only main --no-root --no-interaction
+COPY frontend ./frontend
+COPY templates ./templates
+USER app
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+CMD ["uvicorn", "frontend.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

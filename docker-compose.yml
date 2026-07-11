@@ -1,11 +1,12 @@
 services:
   app:
-    image: agent-artificial/translation-frontend:dev
+    image: bakobiibizo/translation-frontend:latest
     build:
       context: .
     ports:
       - "8000:8000"
-    volumes:
-      - ./static:/app/static
     environment:
-      - ENV=development
+      TRANSLATOR_API_URL: ${TRANSLATOR_API_URL:-http://host.docker.internal:7104}
+      TRANSLATOR_API_KEY: ${TRANSLATOR_API_KEY:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway

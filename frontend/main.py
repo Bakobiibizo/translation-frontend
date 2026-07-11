@@ -1,43 +1,93 @@
-# component_library/main.py
 import os
-import shutil
-from loguru import logger
-from fastapi import FastAPI, UploadFile, File
-from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from fastapi.middleware.cors import CORSMiddleware
 
-from .routes.language_route import router as language_router
-from .routes.mode_options import router as mode_options
-from .routes.translation_route import router as translation_router
+ROOT = Path(__file__).resolve().parents[1]
+templates = Jinja2Templates(directory=ROOT / "templates")
 
-app = FastAPI()
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
-app.mount("/assets", StaticFiles(directory="assets"), name="assets")
+def create_app(client: httpx.AsyncClient | None = None) -> FastAPI:
+    app = FastAPI(title="Translation Frontend", version="1.0.0")
+    app.state.client = client
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+    def headers() -> dict[str, str]:
+        token = os.getenv("TRANSLATOR_API_KEY", "")
+        return {"Authorization": f"Bearer {token}"} if token else {}
 
-# Include the new router
-app.include_router(language_router)
-app.include_router(mode_options)
-app.include_router(translation_router)
+    async def upstream() -> httpx.AsyncClient:
+        if app.state.client is None:
+            app.state.client = httpx.AsyncClient(
+                base_url=os.getenv("TRANSLATOR_API_URL", "http://localhost:7104").rstrip("/"),
+                timeout=float(os.getenv("TRANSLATOR_TIMEOUT_SECONDS", "120")),
+            )
+        return app.state.client
 
-templates = Jinja2Templates(directory="templates")
+    async def relay(response: httpx.Response) -> dict:
+        if response.is_success:
+            return response.json()
+        try:
+            detail = response.json().get("detail", "Translation failed")
+        except ValueError:
+            detail = "Translation service returned an invalid response"
+        raise HTTPException(status_code=502 if response.status_code >= 500 else response.status_code, detail=detail)
 
-app.mount("/static", StaticFiles(directory="./static"), name="static")
+    @app.get("/", response_class=HTMLResponse)
+    async def index(request: Request):
+        return templates.TemplateResponse(request=request, name="main.html")
 
-@app.get("/")
-def index():
-    return templates.TemplateResponse("main.html", {"request": {}})
+    @app.get("/health")
+    async def health() -> dict:
+        return {"status": "ok"}
 
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("frontend.main:app", host="0.0.0.0", port=5757, reload=True)
-    
+    @app.get("/api/ready")
+    async def ready() -> dict:
+        try:
+            response = await (await upstream()).get("/ready", headers=headers())
+            return await relay(response)
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="Translation service unavailable") from exc
+
+    @app.post("/api/translate/text")
+    async def translate_text(text: str = Form(...), source_lang: str = Form("eng"), target_lang: str = Form(...)) -> dict:
+        if not text.strip():
+            raise HTTPException(status_code=422, detail="Enter text to translate")
+        try:
+            response = await (await upstream()).post(
+                "/translate", json={"text": text, "source_lang": source_lang, "target_lang": target_lang}, headers=headers()
+            )
+            return await relay(response)
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="Translation service unavailable") from exc
+
+    @app.post("/api/translate/audio")
+    async def translate_audio(file: UploadFile = File(...), source_lang: str = Form("eng"), target_lang: str = Form(...)) -> dict:
+        limit = int(os.getenv("MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+        content = await file.read(limit + 1)
+        if len(content) > limit:
+            raise HTTPException(status_code=413, detail="Audio file is too large")
+        if not content:
+            raise HTTPException(status_code=422, detail="Choose an audio file")
+        try:
+            response = await (await upstream()).post(
+                "/translate/audio",
+                params={"source_lang": source_lang, "target_lang": target_lang},
+                files={"file": (file.filename or "audio", content, file.content_type or "application/octet-stream")},
+                headers=headers(),
+            )
+            return await relay(response)
+        except httpx.RequestError as exc:
+            raise HTTPException(status_code=503, detail="Translation service unavailable") from exc
+
+    @app.on_event("shutdown")
+    async def shutdown() -> None:
+        if app.state.client is not None:
+            await app.state.client.aclose()
+
+    return app
+
+
+app = create_app()
